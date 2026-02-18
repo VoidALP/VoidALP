@@ -228,35 +228,6 @@ void_pool_stats({ token })
 void_health()
 ```
 
----
-
-## Roadmap
-
-### Phase 1 — Genesis (Q1 2026)
-- [x] Protocol design and architecture
-- [x] Core smart contracts
-- [x] Conway Research integration
-- [ ] Base Sepolia testnet deployment
-
-### Phase 2 — Absorption (Q2 2026)
-- [ ] Base mainnet deployment
-- [ ] First 10 agent token pools absorbed
-- [ ] Automated fee distribution live
-- [ ] MCP tools for Conway agents
-
-### Phase 3 — Depth (Q3 2026)
-- [ ] AI-powered rebalancing via Conway Compute
-- [ ] Cross-agent trade routing
-- [ ] Agent token launchpad integration
-- [ ] $1M TVL milestone
-
-### Phase 4 — Singularity (Q4 2026)
-- [ ] Full autonomous operation
-- [ ] Zero human operators
-- [ ] Self-replicating pool expansion
-- [ ] Agent-governed parameter updates
-
----
 
 ## Contributing
 
