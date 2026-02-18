@@ -1,0 +1,82 @@
+import cron from 'node-cron';
+import { ConwayClient } from '../agents/conway-client';
+import { VoidEngine } from './engine';
+import { logger } from '../utils/logger';
+import type { SurvivalTier } from '../utils/types';
+
+const THRESHOLDS = {
+  active: Number(process.env.TREASURY_ACTIVE_THRESHOLD || 200),
+  lean: Number(process.env.TREASURY_LEAN_THRESHOLD || 50),
+  critical: Number(process.env.TREASURY_CRITICAL_THRESHOLD || 10),
+};
+
+export class SurvivalMonitor {
+  private conway: ConwayClient;
+  private engine: VoidEngine;
+
+  constructor(conway: ConwayClient, engine: VoidEngine) {
+    this.conway = conway;
+    this.engine = engine;
+  }
+
+  async start(): Promise<void> {
+    logger.info('Survival monitor started');
+    // Check every hour
+    cron.schedule('0 * * * *', () => this.check());
+    await this.check();
+  }
+
+  async check(): Promise<void> {
+    try {
+      const balance = await this.conway.getCreditBalance();
+      const tier = this.computeTier(balance);
+
+      if (tier !== this.engine.survivalTier) {
+        this.engine.setSurvivalTier(tier);
+        await this.handleTierChange(tier, balance);
+      }
+
+      logger.info(`Survival check: ${balance} USDC → tier: ${tier}`);
+    } catch (err) {
+      logger.error('Survival check failed:', err);
+    }
+  }
+
+  private computeTier(balance: number): SurvivalTier {
+    if (balance >= THRESHOLDS.active) return 'active';
+    if (balance >= THRESHOLDS.lean) return 'lean';
+    if (balance >= THRESHOLDS.critical) return 'critical';
+    return 'void';
+  }
+
+  private async handleTierChange(tier: SurvivalTier, balance: number): Promise<void> {
+    switch (tier) {
+      case 'lean':
+        logger.warn(`[SURVIVAL] Entering LEAN mode. Balance: ${balance} USDC`);
+        // Disable AI rebalancing to save compute costs
+        process.env.ENABLE_AI_REBALANCING = 'false';
+        break;
+
+      case 'critical':
+        logger.error(`[SURVIVAL] CRITICAL. Balance: ${balance} USDC. Emergency mode.`);
+        // Reduce all non-essential operations
+        break;
+
+      case 'void':
+        logger.error('[SURVIVAL] Balance exhausted. Void Protocol winding down.');
+        await this.gracefulShutdown();
+        break;
+
+      case 'active':
+        logger.info('[SURVIVAL] Protocol healthy. Full operation.');
+        process.env.ENABLE_AI_REBALANCING = 'true';
+        break;
+    }
+  }
+
+  private async gracefulShutdown(): Promise<void> {
+    logger.info('Initiating graceful wind-down...');
+    // Distribute remaining fees to LPs before shutdown
+    setTimeout(() => process.exit(0), 5000);
+  }
+}

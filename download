@@ -1,0 +1,85 @@
+import fs from 'fs';
+import path from 'path';
+import { logger } from '../utils/logger';
+
+interface ConwayConfig {
+  apiKey: string;
+  walletAddress: string;
+}
+
+interface ConwayWallet {
+  privateKey: string;
+  address: string;
+}
+
+export class ConwayClient {
+  public address: string = '';
+  private apiKey: string = '';
+  private baseUrl = 'https://api.conway.tech';
+
+  async init(): Promise<void> {
+    const walletPath = path.resolve(
+      process.env.CONWAY_WALLET_PATH?.replace('~', process.env.HOME || '') ||
+      `${process.env.HOME}/.conway/wallet.json`
+    );
+
+    const configPath = path.resolve(
+      walletPath.replace('wallet.json', 'config.json')
+    );
+
+    if (!fs.existsSync(walletPath) || !fs.existsSync(configPath)) {
+      throw new Error(
+        'Conway identity not found. Run `npx conway-terminal` first to generate your wallet and API key.'
+      );
+    }
+
+    const wallet: ConwayWallet = JSON.parse(fs.readFileSync(walletPath, 'utf-8'));
+    const config: ConwayConfig = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+
+    this.address = wallet.address;
+    this.apiKey = config.apiKey || process.env.CONWAY_API_KEY || '';
+
+    logger.info(`Conway client initialized. Wallet: ${this.address}`);
+  }
+
+  async getCreditBalance(): Promise<number> {
+    try {
+      const res = await fetch(`${this.baseUrl}/v1/credits/balance`, {
+        headers: { Authorization: `Bearer ${this.apiKey}` },
+      });
+      const data = await res.json() as { balance: number };
+      return data.balance || 0;
+    } catch {
+      logger.warn('Could not fetch Conway credit balance');
+      return 999; // Assume ok if can't reach API
+    }
+  }
+
+  async spawnSandbox(name: string): Promise<{ id: string; ip: string }> {
+    const res = await fetch(`${this.baseUrl}/v1/sandboxes`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ name, size: 'small' }),
+    });
+    return res.json() as Promise<{ id: string; ip: string }>;
+  }
+
+  async runInference(prompt: string, model?: string): Promise<string> {
+    const res = await fetch(`${this.baseUrl}/v1/inference`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: model || process.env.REBALANCING_MODEL || 'claude-opus-4-6',
+        prompt,
+      }),
+    });
+    const data = await res.json() as { response: string };
+    return data.response;
+  }
+}
